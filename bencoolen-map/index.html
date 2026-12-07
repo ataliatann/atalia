@@ -7,6 +7,14 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
   html, body, #map { height: 100%; margin: 0; }
+  body { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  .leaflet-control-zoom { border: none !important; box-shadow: 0 1px 4px rgba(0,0,0,.15) !important; }
+  .leaflet-tooltip.label {
+    background: #fff; border: none; border-radius: 6px; padding: 5px 9px;
+    font-size: 13px; font-weight: 600; color: #222; box-shadow: 0 1px 4px rgba(0,0,0,.18);
+  }
+  .leaflet-tooltip.label::before { display: none; }
+  .label small { display: block; font-weight: 400; color: #777; font-size: 11px; margin-top: 1px; }
 </style>
 </head>
 <body>
@@ -14,19 +22,26 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
   const places = [
-    { name: "Burlington Square", addr: "175 Bencoolen St, Singapore 189649", lat: 1.3022519, lng: 103.8525388 },
-    { name: "The Bencoolen", addr: "180 Bencoolen St, Singapore 189646", lat: 1.3016941, lng: 103.8532843 }
+    { name: "Burlington Square", addr: "175 Bencoolen St", lat: 1.3022519, lng: 103.8525388, dir: "left" },
+    { name: "The Bencoolen", addr: "180 Bencoolen St", lat: 1.3016941, lng: 103.8532843, dir: "right" }
   ];
-  const map = L.map("map");
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19,
-    attribution: "&copy; OpenStreetMap contributors"
+  const map = L.map("map", { zoomControl: false, attributionControl: false });
+  L.control.zoom({ position: "bottomright" }).addTo(map);
+  L.control.attribution({ prefix: false, position: "bottomleft" }).addTo(map);
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+    maxZoom: 20,
+    attribution: "&copy; OpenStreetMap &copy; CARTO"
   }).addTo(map);
-  const markers = places.map(p =>
-    L.circleMarker([p.lat, p.lng], { radius: 10, color: "#fff", weight: 3, fillColor: "#d6336c", fillOpacity: 1 }).addTo(map).bindTooltip(p.name, { permanent: true, direction: "top", offset: [0, -10] }).bindPopup("<b>" + p.name + "</b><br>" + p.addr)
-  );
-  map.fitBounds(L.featureGroup(markers).getBounds().pad(0.8));
-  markers[0].openPopup();
+  const pts = places.map(p => {
+    const m = L.circleMarker([p.lat, p.lng], {
+      radius: 7, color: "#fff", weight: 2.5, fillColor: "#e03131", fillOpacity: 1
+    }).addTo(map);
+    m.bindTooltip("<b>" + p.name + "</b><small>" + p.addr + "</small>", {
+      permanent: true, direction: p.dir, offset: [p.dir === "left" ? -10 : 10, 0], className: "label"
+    });
+    return m;
+  });
+  map.fitBounds(L.featureGroup(pts).getBounds().pad(1.2));
 </script>
 </body>
 </html>
