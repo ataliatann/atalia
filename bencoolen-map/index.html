@@ -37,6 +37,11 @@
   <div class="title">Distance between pins</div>
   <div id="out" class="hint">Click the map to drop pin A, then click again for pin B. You can also click the red building dots. Drag a pin to adjust.</div>
   <button id="reset" hidden>Reset pins</button>
+  <hr style="border:none;border-top:1px solid #eee;margin:12px 0 10px">
+  <div class="title">Find a condo</div>
+  <input id="find" list="houseList" placeholder="Type a name" autocomplete="off"
+    style="width:100%;box-sizing:border-box;padding:5px 6px;border:1px solid #ddd;border-radius:5px;font-size:13px">
+  <datalist id="houseList"></datalist>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
@@ -64,6 +69,25 @@
     return m;
   });
   map.fitBounds(L.featureGroup(dots).getBounds().pad(1.2));
+
+  // Condos from houses.json (grey dots, name on hover, click to drop a pin on it)
+  const titleCase = t => t.toLowerCase().replace(/(^|[\s(@'-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+  const byName = {};
+  fetch("houses.json").then(r => r.json()).then(list => {
+    const dl = document.getElementById("houseList");
+    list.forEach(h => {
+      const name = titleCase(h.n);
+      const m = L.circleMarker([h.lat, h.lng], { radius: 5, color: "#fff", weight: 1.5, fillColor: "#868e96", fillOpacity: 0.95 }).addTo(map);
+      m.bindTooltip(name, { direction: "top", offset: [0, -6], className: "label" });
+      m.on("click", e => { L.DomEvent.stopPropagation(e); addPin(L.latLng(h.lat, h.lng)); });
+      byName[name.toLowerCase()] = [h.lat, h.lng];
+      const o = document.createElement("option"); o.value = name; dl.appendChild(o);
+    });
+  }).catch(() => {});
+  document.getElementById("find").addEventListener("change", e => {
+    const c = byName[e.target.value.trim().toLowerCase()];
+    if (c) { map.setView(c, 17); addPin(L.latLng(c[0], c[1])); e.target.value = ""; }
+  });
 
   // Pin drop
   let pins = [], line = null;
