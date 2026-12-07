@@ -77,9 +77,10 @@
     const dl = document.getElementById("houseList");
     list.forEach(h => {
       const name = titleCase(h.n);
-      const m = L.circleMarker([h.lat, h.lng], { radius: 5, color: "#fff", weight: 1.5, fillColor: "#868e96", fillOpacity: 0.95 }).addTo(map);
+      const m = L.circleMarker([h.lat, h.lng], { radius: 7, color: "#fff", weight: 2, fillColor: "#e03131", fillOpacity: 1, bubblingMouseEvents: false }).addTo(map);
       m.bindTooltip(name, { direction: "top", offset: [0, -6], className: "label" });
-      m.on("click", e => { L.DomEvent.stopPropagation(e); addPin(L.latLng(h.lat, h.lng)); });
+      m.bindPopup("<b>" + name + "</b><br><span style='color:#777;font-size:12px'>Pin dropped here for distance</span>", { offset: [0, -4], closeButton: false });
+      m.on("click", () => { m.openPopup(); addPin(L.latLng(h.lat, h.lng)); });
       byName[name.toLowerCase()] = [h.lat, h.lng];
       const o = document.createElement("option"); o.value = name; dl.appendChild(o);
     });
