@@ -8,6 +8,7 @@
 <style>
   html, body, #map { height: 100%; margin: 0; }
   body { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  #map { cursor: crosshair; }
   .leaflet-control-zoom { border: none !important; box-shadow: 0 1px 4px rgba(0,0,0,.15) !important; }
   .leaflet-tooltip.label {
     background: #fff; border: none; border-radius: 6px; padding: 5px 9px;
@@ -17,32 +18,25 @@
   .label small { display: block; font-weight: 400; color: #777; font-size: 11px; margin-top: 1px; }
   .panel {
     position: absolute; top: 12px; left: 12px; z-index: 1000; background: #fff; border-radius: 8px;
-    padding: 10px 12px; box-shadow: 0 1px 6px rgba(0,0,0,.2); font-size: 13px; width: 210px;
+    padding: 12px 14px; box-shadow: 0 1px 6px rgba(0,0,0,.2); font-size: 13px; width: 210px;
   }
-  .panel label { display: block; color: #666; font-size: 11px; margin: 8px 0 3px; }
-  .panel label:first-child { margin-top: 0; }
-  .panel select, .panel input[type=number] {
-    width: 100%; box-sizing: border-box; padding: 5px 6px; border: 1px solid #ddd; border-radius: 5px; font-size: 13px;
+  .panel .title { font-weight: 600; margin-bottom: 4px; }
+  .panel .hint { color: #888; font-size: 12px; line-height: 1.4; }
+  .panel .dist { font-size: 26px; font-weight: 700; color: #1c7ed6; margin: 8px 0 0; }
+  .panel .sub { color: #777; font-size: 12px; margin-top: 2px; }
+  .panel button { margin-top: 10px; font-size: 12px; color: #e03131; cursor: pointer; background: none; border: none; padding: 0; }
+  .pin {
+    width: 22px; height: 22px; border-radius: 50%; background: #1c7ed6; color: #fff; border: 2px solid #fff;
+    box-shadow: 0 1px 4px rgba(0,0,0,.35); font-size: 12px; font-weight: 700; line-height: 18px; text-align: center;
   }
-  .panel input[type=range] { width: 100%; margin: 4px 0 0; }
-  .panel .hint { color: #888; font-size: 11px; margin-top: 8px; }
-  .panel .off { margin-top: 8px; font-size: 12px; color: #e03131; cursor: pointer; background: none; border: none; padding: 0; }
 </style>
 </head>
 <body>
 <div id="map"></div>
 <div class="panel">
-  <label>Centre</label>
-  <select id="centre">
-    <option value="0">Burlington Square</option>
-    <option value="1">The Bencoolen</option>
-    <option value="custom" id="customOpt" hidden>Dropped pin</option>
-  </select>
-  <label>Radius (m)</label>
-  <input type="number" id="radius" min="0" max="5000" step="25" value="300">
-  <input type="range" id="slider" min="0" max="2000" step="25" value="300">
-  <div class="hint">Click the map to drop your own centre.</div>
-  <button class="off" id="clear">Clear radius</button>
+  <div class="title">Distance between pins</div>
+  <div id="out" class="hint">Click the map to drop pin A, then click again for pin B. You can also click the red building dots. Drag a pin to adjust.</div>
+  <button id="reset" hidden>Reset pins</button>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
@@ -57,45 +51,58 @@
     maxZoom: 19,
     attribution: "&copy; OpenStreetMap contributors"
   }).addTo(map);
-  const pts = places.map(p => {
+
+  // Buildings
+  const dots = places.map(p => {
     const m = L.circleMarker([p.lat, p.lng], {
       radius: 7, color: "#fff", weight: 2.5, fillColor: "#e03131", fillOpacity: 1
     }).addTo(map);
     m.bindTooltip("<b>" + p.name + "</b><small>" + p.addr + "</small>", {
       permanent: true, direction: p.dir, offset: [p.dir === "left" ? -10 : 10, 0], className: "label"
     });
+    m.on("click", e => { L.DomEvent.stopPropagation(e); addPin(L.latLng(p.lat, p.lng)); });
     return m;
   });
-  map.fitBounds(L.featureGroup(pts).getBounds().pad(1.2));
+  map.fitBounds(L.featureGroup(dots).getBounds().pad(1.2));
 
-  // Radius feature
-  let custom = null, circle = null, pin = null;
-  const $ = id => document.getElementById(id);
-  function centre() {
-    const v = $("centre").value;
-    return v === "custom" ? custom : L.latLng(places[+v].lat, places[+v].lng);
+  // Pin drop
+  let pins = [], line = null;
+  const out = document.getElementById("out"), resetBtn = document.getElementById("reset");
+  const HINT = "Click the map to drop pin A, then click again for pin B. You can also click the red building dots. Drag a pin to adjust.";
+
+  function fmt(m) { return m >= 1000 ? (m / 1000).toFixed(2) + " km" : Math.round(m) + " m"; }
+
+  function update() {
+    if (line) { map.removeLayer(line); line = null; }
+    resetBtn.hidden = pins.length === 0;
+    if (pins.length < 2) {
+      out.className = "hint";
+      out.textContent = pins.length === 0 ? HINT : "Pin A dropped. Click again for pin B.";
+      return;
+    }
+    const a = pins[0].getLatLng(), b = pins[1].getLatLng(), d = map.distance(a, b);
+    line = L.polyline([a, b], { color: "#1c7ed6", weight: 3, dashArray: "6 6", interactive: false }).addTo(map);
+    out.className = "";
+    out.innerHTML = '<div class="dist">' + fmt(d) + '</div><div class="sub">Straight line, A to B<br>About ' +
+      Math.max(1, Math.round(d / 75)) + ' min on foot (rough)</div>';
   }
-  function draw() {
-    if (circle) { map.removeLayer(circle); circle = null; }
-    const r = +$("radius").value, c = centre();
-    if (!c || !(r > 0)) return;
-    circle = L.circle(c, { radius: r, color: "#e03131", weight: 1.5, fillColor: "#e03131", fillOpacity: 0.08 }).addTo(map);
-    circle.bindTooltip(r >= 1000 ? (r / 1000).toFixed(2).replace(/\.?0+$/, "") + " km" : r + " m", { permanent: true, direction: "center", className: "label" });
-    map.fitBounds(circle.getBounds().pad(0.3));
+
+  function addPin(latlng) {
+    if (pins.length === 2) clearPins();
+    const label = pins.length === 0 ? "A" : "B";
+    const m = L.marker(latlng, {
+      draggable: true,
+      icon: L.divIcon({ className: "", html: '<div class="pin">' + label + '</div>', iconSize: [22, 22], iconAnchor: [11, 11] })
+    }).addTo(map);
+    m.on("drag", update);
+    pins.push(m);
+    update();
   }
-  $("centre").onchange = draw;
-  $("radius").oninput = () => { $("slider").value = $("radius").value; draw(); };
-  $("slider").oninput = () => { $("radius").value = $("slider").value; draw(); };
-  $("clear").onclick = () => { $("radius").value = 0; $("slider").value = 0; draw(); };
-  map.on("click", e => {
-    custom = e.latlng;
-    if (pin) map.removeLayer(pin);
-    pin = L.circleMarker(custom, { radius: 5, color: "#fff", weight: 2, fillColor: "#1c7ed6", fillOpacity: 1 }).addTo(map);
-    $("customOpt").hidden = false; $("centre").value = "custom";
-    if (!(+$("radius").value > 0)) { $("radius").value = 300; $("slider").value = 300; }
-    draw();
-  });
-  draw();
+
+  function clearPins() { pins.forEach(p => map.removeLayer(p)); pins = []; update(); }
+
+  map.on("click", e => addPin(e.latlng));
+  resetBtn.onclick = clearPins;
 </script>
 </body>
 </html>
